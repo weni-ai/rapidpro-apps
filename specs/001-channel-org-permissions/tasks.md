@@ -34,10 +34,10 @@
 
 **⚠️ CRITICAL**: No user story work can be validated until `ChannelPermission` is wired and the module-level `permission_classes = []` bypass is removed.
 
-- [ ] T002 Create `weni/internal/channel/permissions.py` defining `CHANNEL_ACTION_PERMISSIONS` (`create`/`create_wac` → `channels.channel_claim`, `list` → `channels.channel_list`, `retrieve` → `channels.channel_read`, `update`/`partial_update` → `channels.channel_update`, `destroy` → `channels.channel_delete`), a safe `Mapping` body-field extraction helper (handling non-object JSON payloads), and `ChannelPermission(BasePermission)` base `has_permission` logic (anonymous check before `CanCommunicateInternally`, internal bypass, deny-by-default for unmapped actions, and self-only `user` email check returning `403` with `{"permission": ["Authenticated user must match payload user"]}`)
-- [ ] T003 Implement `channels_visible_to(user, permission)` in `weni/internal/channel/permissions.py` returning `Channel.objects.none()` for anonymous users, `Channel.objects.all()` for `user.is_superuser or user.has_perm(permission)`, and otherwise querying `Group` in a single query across `OrgRole` group names and unioning `role.get_orgs(user)` IDs into `Channel.objects.filter(org_id__in=org_ids)`
-- [ ] T004 Update `ChannelEndpoint` in `weni/internal/channel/views.py` to declare `permission_classes = [ChannelPermission]` and remove `get_permissions()` and the `IsAuthenticated` import (AC8)
-- [ ] T005 Remove module-level `view_class.permission_classes = []` in `weni/internal/channel/tests.py` and migrate `TembaRequestMixin` helpers to DRF `APIClient` with `force_authenticate` using an internal user (`can_communicate_internally`) so existing tests exercise real routing and permissions
+- [X] T002 Create `weni/internal/channel/permissions.py` defining `CHANNEL_ACTION_PERMISSIONS` (`create`/`create_wac` → `channels.channel_claim`, `list` → `channels.channel_list`, `retrieve` → `channels.channel_read`, `update`/`partial_update` → `channels.channel_update`, `destroy` → `channels.channel_delete`), a safe `Mapping` body-field extraction helper (handling non-object JSON payloads), and `ChannelPermission(BasePermission)` base `has_permission` logic (anonymous check before `CanCommunicateInternally`, internal bypass, deny-by-default for unmapped actions, and self-only `user` email check returning `403` with `{"permission": ["Authenticated user must match payload user"]}`)
+- [X] T003 Implement `channels_visible_to(user, permission)` in `weni/internal/channel/permissions.py` returning `Channel.objects.none()` for anonymous users, `Channel.objects.all()` for `user.is_superuser or user.has_perm(permission)`, and otherwise querying `Group` in a single query across `OrgRole` group names and unioning `role.get_orgs(user)` IDs into `Channel.objects.filter(org_id__in=org_ids)`
+- [X] T004 Update `ChannelEndpoint` in `weni/internal/channel/views.py` to declare `permission_classes = [ChannelPermission]` and remove `get_permissions()` and the `IsAuthenticated` import (AC8)
+- [X] T005 Remove module-level `view_class.permission_classes = []` in `weni/internal/channel/tests.py` and migrate `TembaRequestMixin` helpers to DRF `APIClient` with `force_authenticate` using an internal user (`can_communicate_internally`) so existing tests exercise real routing and permissions
 
 **Checkpoint**: Foundation ready — `ChannelEndpoint` enforces `ChannelPermission` and existing internal tests run through the real permission layer.
 
@@ -49,9 +49,9 @@
 
 **Independent Test**: Execute T01, T14, and T17 in `weni/internal/channel/tests.py` via `python manage.py test weni.internal.channel.tests`.
 
-- [ ] T006 [P] [US1] Add flow test T01 in `weni/internal/channel/tests.py` verifying an internal user (`can_communicate_internally`) succeeds on all 7 `ChannelEndpoint` actions (`create`, `create_wac`, `list`, `retrieve`, `update`, `partial_update`, `destroy`), with or without `user` matching the caller (AC1)
-- [ ] T007 [P] [US1] Add flow test T14 in `weni/internal/channel/tests.py` verifying anonymous requests return `401 Unauthorized` on all 7 `ChannelEndpoint` actions and leave persisted DB state unchanged (AC7)
-- [ ] T008 [P] [US1] Add static guard test T17 in `weni/internal/channel/tests.py` asserting `ChannelEndpoint.permission_classes` (and MRO) contains no `IsAuthenticated` or `AllowAny` (AC8)
+- [X] T006 [P] [US1] Add flow test T01 in `weni/internal/channel/tests.py` verifying an internal user (`can_communicate_internally`) succeeds on all 7 `ChannelEndpoint` actions (`create`, `create_wac`, `list`, `retrieve`, `update`, `partial_update`, `destroy`), with or without `user` matching the caller (AC1)
+- [X] T007 [P] [US1] Add flow test T14 in `weni/internal/channel/tests.py` verifying anonymous requests return `401 Unauthorized` on all 7 `ChannelEndpoint` actions and leave persisted DB state unchanged (AC7)
+- [X] T008 [P] [US1] Add static guard test T17 in `weni/internal/channel/tests.py` asserting `ChannelEndpoint.permission_classes` (and MRO) contains no `IsAuthenticated` or `AllowAny` (AC8)
 
 **Checkpoint**: Internal callers retain full access, anonymous callers are rejected on every action, and AC1/AC7/AC8 are proven.
 
@@ -63,9 +63,9 @@
 
 **Independent Test**: Execute T02, T10, T15, and T16 in `weni/internal/channel/tests.py` via `python manage.py test weni.internal.channel.tests`.
 
-- [ ] T009 [US2] Implement `create` and `create_wac` org resolution in `ChannelPermission.has_permission` in `weni/internal/channel/permissions.py`: resolve `Project.objects.get(project_uuid=org_uuid)` catching `(Project.DoesNotExist, ValidationError, ValueError, TypeError)` and check `request.user.has_org_perm(project.org, "channels.channel_claim")`, raising `PermissionDenied(detail={"permission": ["User lacks channels.channel_claim on this org"]})` on failure
-- [ ] T010 [US2] Remove the duplicated inline non-internal authorization block from `ChannelEndpoint.create` in `weni/internal/channel/views.py`
-- [ ] T011 [P] [US2] Add flow tests T02, T10, T15, and T16 in `weni/internal/channel/tests.py` covering authorized `create`/`create_wac` (`200`, `created_by` = caller), absent `user` (`400`, no channel created), non-admin user with `channel_claim` not added to `org.administrators`, and malformed `org` UUID (`403`, not `500`, DB unchanged) (AC2, AC3, AC6)
+- [X] T009 [US2] Implement `create` and `create_wac` org resolution in `ChannelPermission.has_permission` in `weni/internal/channel/permissions.py`: resolve `Project.objects.get(project_uuid=org_uuid)` catching `(Project.DoesNotExist, ValidationError, ValueError, TypeError)` and check `request.user.has_org_perm(project.org, "channels.channel_claim")`, raising `PermissionDenied(detail={"permission": ["User lacks channels.channel_claim on this org"]})` on failure
+- [X] T010 [US2] Remove the duplicated inline non-internal authorization block from `ChannelEndpoint.create` in `weni/internal/channel/views.py`
+- [X] T011 [P] [US2] Add flow tests T02, T10, T15, and T16 in `weni/internal/channel/tests.py` covering authorized `create`/`create_wac` (`200`, `created_by` = caller), absent `user` (`400`, no channel created), non-admin user with `channel_claim` not added to `org.administrators`, and malformed `org` UUID (`403`, not `500`, DB unchanged) (AC2, AC3, AC6)
 
 **Checkpoint**: Common users can create channels only in orgs where they hold `channels.channel_claim`, and AC6 is preserved without duplicated view logic.
 
@@ -77,9 +77,9 @@
 
 **Independent Test**: Execute T06, T07, and T13 in `weni/internal/channel/tests.py` via `python manage.py test weni.internal.channel.tests`.
 
-- [ ] T012 [US3] Implement `list` with `org` query-parameter resolution in `ChannelPermission.has_permission` in `weni/internal/channel/permissions.py`: when `org` is present, resolve `Project.objects.get(project_uuid=org_uuid)` catching `(Project.DoesNotExist, ValidationError, ValueError, TypeError)` and require `request.user.has_org_perm(project.org, "channels.channel_list")`, raising `PermissionDenied(detail={"permission": ["User lacks channels.channel_list on this org"]})` on failure
-- [ ] T013 [US3] Update `ChannelEndpoint.get_queryset` in `weni/internal/channel/views.py` to add `.select_related("org__project")` and apply `channels_visible_to(self.request.user, "channels.channel_list")` when `self.action == "list"`, caller is non-internal, and `org` query param is absent
-- [ ] T014 [P] [US3] Add flow tests T06, T07, and T13 in `weni/internal/channel/tests.py` covering `list` without `org` (only authorized orgs returned), `list?org=` for unauthorized and unknown UUID (identical `403` body), and `channels_visible_to` parity against `has_org_perm` across every `OrgRole` and innate permissions (AC2, AC3, AC4)
+- [X] T012 [US3] Implement `list` with `org` query-parameter resolution in `ChannelPermission.has_permission` in `weni/internal/channel/permissions.py`: when `org` is present, resolve `Project.objects.get(project_uuid=org_uuid)` catching `(Project.DoesNotExist, ValidationError, ValueError, TypeError)` and require `request.user.has_org_perm(project.org, "channels.channel_list")`, raising `PermissionDenied(detail={"permission": ["User lacks channels.channel_list on this org"]})` on failure
+- [X] T013 [US3] Update `ChannelEndpoint.get_queryset` in `weni/internal/channel/views.py` to add `.select_related("org__project")` and apply `channels_visible_to(self.request.user, "channels.channel_list")` when `self.action == "list"`, caller is non-internal, and `org` query param is absent
+- [X] T014 [P] [US3] Add flow tests T06, T07, and T13 in `weni/internal/channel/tests.py` covering `list` without `org` (only authorized orgs returned), `list?org=` for unauthorized and unknown UUID (identical `403` body), and `channels_visible_to` parity against `has_org_perm` across every `OrgRole` and innate permissions (AC2, AC3, AC4)
 
 **Checkpoint**: `list` is org-scoped for common users with bounded queries and zero N+1 on `org__project`.
 
@@ -91,9 +91,9 @@
 
 **Independent Test**: Execute T03, T04, T05, T08, T09, T11, and T12 in `weni/internal/channel/tests.py` via `python manage.py test weni.internal.channel.tests`.
 
-- [ ] T015 [US4] Implement `ChannelPermission.has_object_permission` in `weni/internal/channel/permissions.py` (internal bypass, else check `request.user.has_org_perm(channel.org, CHANNEL_ACTION_PERMISSIONS[view.action])`, raising DRF `NotFound()` on denial with a comment explaining anti-enumeration)
-- [ ] T016 [US4] Add `_get_channel(self, request, uuid)` helper on `ChannelEndpoint` in `weni/internal/channel/views.py` (fetching `Channel` by `uuid`, raising DRF `NotFound()` when missing or invalid, and calling `self.check_object_permissions(request, channel)`) and refactor `retrieve`, `update`, `partial_update`, and `destroy` to use it
-- [ ] T017 [P] [US4] Add flow tests T03, T04, T05, T08, T09, T11, and T12 in `weni/internal/channel/tests.py` covering authorized object actions, unauthorized roles (Agents/Surveyors), cross-org anti-enumeration (`404` body identical to missing UUID), `user` email mismatch (`403` on `create`, `create_wac`, `update`, `partial_update`, `destroy`), `update`/`partial_update` without `user`, Viewers read/write matrix, and Customer Support role matrix (including innate `retrieve` per D-11), asserting persisted DB state is unchanged on all refusal paths (AC2, AC3, AC5)
+- [X] T015 [US4] Implement `ChannelPermission.has_object_permission` in `weni/internal/channel/permissions.py` (internal bypass, else check `request.user.has_org_perm(channel.org, CHANNEL_ACTION_PERMISSIONS[view.action])`, raising DRF `NotFound()` on denial with a comment explaining anti-enumeration)
+- [X] T016 [US4] Add `_get_channel(self, request, uuid)` helper on `ChannelEndpoint` in `weni/internal/channel/views.py` (fetching `Channel` by `uuid`, raising DRF `NotFound()` when missing or invalid, and calling `self.check_object_permissions(request, channel)`) and refactor `retrieve`, `update`, `partial_update`, and `destroy` to use it
+- [X] T017 [P] [US4] Add flow tests T03, T04, T05, T08, T09, T11, and T12 in `weni/internal/channel/tests.py` covering authorized object actions, unauthorized roles (Agents/Surveyors), cross-org anti-enumeration (`404` body identical to missing UUID), `user` email mismatch (`403` on `create`, `create_wac`, `update`, `partial_update`, `destroy`), `update`/`partial_update` without `user`, Viewers read/write matrix, and Customer Support role matrix (including innate `retrieve` per D-11), asserting persisted DB state is unchanged on all refusal paths (AC2, AC3, AC5)
 
 **Checkpoint**: All 7 `ChannelEndpoint` actions enforce org-scoped authorization, anti-enumeration `404` responses, and self-only `user` validation.
 
@@ -103,8 +103,8 @@
 
 **Purpose**: Release versioning, changelog documentation, and full lint/test verification.
 
-- [ ] T018 [P] Bump `weni-rp-apps` version from `2.13.2` to `2.14.0` (SemVer MINOR) in `pyproject.toml`
-- [ ] T019 [P] Add `2.14.0` Keep a Changelog entries (`Added`: org-scoped channel operations for common users including D-11 Customer Support `retrieve` note; `Changed`: unified `404` body `{"detail": "Not found."}` on missing channels for object actions) in `CHANGELOG.md`
+- [X] T018 [P] Bump `weni-rp-apps` version from `2.13.2` to `2.14.0` (SemVer MINOR) in `pyproject.toml`
+- [X] T019 [P] Add `2.14.0` Keep a Changelog entries (`Added`: org-scoped channel operations for common users including D-11 Customer Support `retrieve` note; `Changed`: unified `404` body `{"detail": "Not found."}` on missing channels for object actions) in `CHANGELOG.md`
 - [ ] T020 Run `poetry run black --check --line-length=119 weni/internal/channel/` and `poetry run flake8 weni/internal/channel/` from repository root and fix any formatting or lint issues
 - [ ] T021 Run `python manage.py test weni.internal.channel.tests` in the host `weni-ai/flows` test harness and confirm all migrated and new tests (T01–T17) pass with zero skipped permission checks
 
