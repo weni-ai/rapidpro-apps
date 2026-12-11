@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## [2.14.0] - 2026-12-11
+### Added
+- Support org-scoped channel operations (`create`, `create_wac`, `list`, `retrieve`, `update`, `partial_update`, `destroy`) for common users via `ChannelPermission` and `channels_visible_to` (including innate `channels.channel_read` access for Customer Support on `retrieve`)
+
+### Changed
+- Unify `404` response body to `{"detail": "Not found."}` on missing channels for `retrieve`, `update`, `partial_update`, and `destroy`
+
 ## [2.13.2] - 2026-11-06
 - fix: sign Zendesk file callback downloads
 

@@ -11,9 +11,9 @@ from rest_framework.decorators import action
 from rest_framework import exceptions as drf_exceptions
 from rest_framework import viewsets
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
 
 from weni.internal.channel.publisher import publish_channel_event
+from weni.internal.permissions import CanCommunicateInternally
 from weni.internal.views import InternalGenericViewSet
 from django.conf import settings
 
@@ -21,6 +21,7 @@ from temba.channels.models import Channel
 from weni.internal.models import Project
 from temba.channels.types import TYPES
 
+from .permissions import ChannelPermission, channels_visible_to
 from .serializers import (
     ChannelSerializer,
     CreateChannelSerializer,
@@ -33,19 +34,31 @@ User = get_user_model()
 
 class ChannelEndpoint(viewsets.ModelViewSet, InternalGenericViewSet):
     serializer_class = ChannelSerializer
+    permission_classes = [ChannelPermission]
     lookup_field = "uuid"
 
-    def get_permissions(self):
-        # Allow any authenticated user to reach create; enforce internal/org perms below
-        if self.action == "create":
-            return [IsAuthenticated()]
-        return super().get_permissions()
+    def _get_channel(self, request, uuid):
+        try:
+            channel = Channel.objects.get(uuid=uuid)
+        except (Channel.DoesNotExist, django_exceptions.ValidationError, ValueError):
+            raise drf_exceptions.NotFound()
+
+        self.check_object_permissions(request, channel)
+        return channel
 
     def get_queryset(self):
         channel_type = self.request.query_params.get("channel_type")
         org = self.request.query_params.get("org")
         exclude_wpp_demo = self.request.query_params.get("exclude_wpp_demo") == "true"
-        queryset = Channel.objects.all()
+
+        if (
+            self.action == "list"
+            and org is None
+            and not CanCommunicateInternally().has_permission(self.request, self)
+        ):
+            queryset = channels_visible_to(self.request.user, "channels.channel_list").select_related("org__project")
+        else:
+            queryset = Channel.objects.select_related("org__project")
 
         if channel_type is not None:
             queryset = queryset.filter(channel_type=channel_type)
@@ -59,14 +72,9 @@ class ChannelEndpoint(viewsets.ModelViewSet, InternalGenericViewSet):
         return queryset
 
     def retrieve(self, request, uuid=None):
-        try:
-            channel = Channel.objects.get(uuid=uuid)
-        except Channel.DoesNotExist:
-            return Response(status=status.HTTP_404_NOT_FOUND)
+        channel = self._get_channel(request, uuid)
 
-        return JsonResponse(
-            data=self.get_serializer(channel).data, status=status.HTTP_200_OK
-        )
+        return JsonResponse(data=self.get_serializer(channel).data, status=status.HTTP_200_OK)
 
     def create(self, request):
         project_uuid = request.data.get("org")
@@ -76,43 +84,28 @@ class ChannelEndpoint(viewsets.ModelViewSet, InternalGenericViewSet):
             raise drf_exceptions.ValidationError("org is a required field!")
 
         try:
-            project = Project.objects.get(project_uuid=project_uuid)
+            Project.objects.get(project_uuid=project_uuid)
         except (django_exceptions.ValidationError, Project.DoesNotExist) as error:
             raise drf_exceptions.ValidationError(error)
 
         try:
-            user = User.objects.get(email=user_email)
+            User.objects.get(email=user_email)
         except (django_exceptions.ValidationError, User.DoesNotExist) as error:
             raise drf_exceptions.ValidationError(error)
-
-        # If caller isn't internal, enforce org permission channels.channel_claim for the acting user
-        is_internal = request.user.user_permissions.filter(codename="can_communicate_internally").exists()
-        if not is_internal:
-            # authenticated user must match payload user
-            if request.user.email != user.email:
-                return JsonResponse({"permission": ["Authenticated user must match payload user"]}, status=status.HTTP_403_FORBIDDEN)
-
-            # must have org-level permission to claim/create channels (admin or editor)
-            if not request.user.has_org_perm(project.org, "channels.channel_claim"):
-                return JsonResponse({"permission": ["User lacks channels.channel_claim on this org"]}, status=status.HTTP_403_FORBIDDEN)
-
-        # Do not auto-elevate user roles here; authorization is enforced via permissions
 
         serializer = CreateChannelSerializer(data=request.data, context={"request": request})
 
         if not serializer.is_valid():
-            return JsonResponse(
-                data=serializer.errors, status=status.HTTP_400_BAD_REQUEST
-            )
+            return JsonResponse(data=serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
         serializer.save()
-        
+
         channel_instance = Channel.objects.get(uuid=serializer.data["uuid"])
         publish_channel_event(channel_instance, action="CREATE")
         return JsonResponse(data=serializer.data, status=status.HTTP_200_OK)
 
     def destroy(self, request, uuid=None):
-        channel = get_object_or_404(Channel, uuid=uuid)
+        channel = self._get_channel(request, uuid)
         user = get_object_or_404(User, email=request.query_params.get("user"))
 
         channel.release(user)
@@ -125,9 +118,7 @@ class ChannelEndpoint(viewsets.ModelViewSet, InternalGenericViewSet):
         serializer = ChannelWACSerializer(data=request.data)
 
         if not serializer.is_valid():
-            return JsonResponse(
-                data=serializer.errors, status=status.HTTP_400_BAD_REQUEST
-            )
+            return JsonResponse(data=serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
         serializer.save()
         channel_instance = Channel.objects.get(uuid=serializer.data["uuid"])
@@ -136,11 +127,7 @@ class ChannelEndpoint(viewsets.ModelViewSet, InternalGenericViewSet):
 
     def update(self, request, uuid=None, *args, **kwargs):
         partial = kwargs.pop("partial", False)
-
-        try:
-            channel = Channel.objects.get(uuid=uuid)
-        except Channel.DoesNotExist:
-            return Response(status=status.HTTP_404_NOT_FOUND)
+        channel = self._get_channel(request, uuid)
 
         serializer = UpdateChannelSerializer(channel, data=request.data, partial=partial)
         if not serializer.is_valid():
