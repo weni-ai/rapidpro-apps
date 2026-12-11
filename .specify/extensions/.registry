@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "extensions": {
+    "vtex-cx-review": {
+      "version": "0.1.0",
+      "source": "local",
+      "manifest_hash": "sha256:4fc70d25702e153b44890be0d8545a563a6e33696716cf1b31ff8cd5fadd40dd",
+      "enabled": true,
+      "priority": 10,
+      "registered_commands": {
+        "cursor-agent": [
+          "speckit.vtex-cx-review.run",
+          "speckit.cx-review"
+        ]
+      },
+      "registered_skills": [],
+      "installed_at": "2026-12-11T19:04:22.286829+00:00"
+    }
+  }
+}
