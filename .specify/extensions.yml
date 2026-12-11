@@ -1,0 +1,16 @@
+installed:
+- vtex-cx-review
+settings:
+  auto_execute_hooks: true
+hooks:
+  after_converge:
+  - extension: vtex-cx-review
+    command: speckit.vtex-cx-review.run
+    enabled: true
+    optional: true
+    priority: 10
+    prompt: Once convergence passes with zero open tasks, run the adversarial code
+      review?
+    description: Adversarial code review (security, performance, state/flow integrity,
+      real flow tests) after convergence
+    condition: null
